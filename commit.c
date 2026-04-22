@@ -193,9 +193,58 @@ int head_update(const ObjectID *new_commit) {
 //   - head_update       : moves the branch pointer to your new commit
 //
 // Returns 0 on success, -1 on error.
+
 int commit_create(const char *message, ObjectID *commit_id_out) {
-    // TODO: Implement commit creation
-    // (See Lab Appendix for logical steps)
-    (void)message; (void)commit_id_out;
-    return -1;
+
+    // 1. Build tree (internally reads index)
+    ObjectID tree_id;
+    if (tree_from_index(&tree_id) != 0) {
+        printf("error: commit failed\n");
+        return -1;
+    }
+
+    // 2. Read parent commit (HEAD)
+    ObjectID parent_id;
+    int has_parent = (head_read(&parent_id) == 0);
+
+    // 3. Build commit content
+    char buffer[2048];
+    int offset = 0;
+
+    char tree_hex[HASH_HEX_SIZE + 1];
+    hash_to_hex(&tree_id, tree_hex);
+    offset += sprintf(buffer + offset, "tree %s\n", tree_hex);
+
+    if (has_parent) {
+        char parent_hex[HASH_HEX_SIZE + 1];
+        hash_to_hex(&parent_id, parent_hex);
+        offset += sprintf(buffer + offset, "parent %s\n", parent_hex);
+    }
+
+    const char *author = pes_author();
+
+    offset += sprintf(buffer + offset, "author %s\n", author);
+    offset += sprintf(buffer + offset, "committer %s\n\n", author);
+
+    offset += sprintf(buffer + offset, "%s\n", message);
+
+    // 4. Write commit object
+    ObjectID commit_id;
+    if (object_write(OBJ_COMMIT, buffer, offset, &commit_id) != 0) {
+        printf("error: commit failed\n");
+        return -1;
+    }
+
+    // 5. Update HEAD (THIS IS CRITICAL)
+    if (head_update(&commit_id) != 0) {
+        printf("error: commit failed\n");
+        return -1;
+    }
+
+    // 6. Return commit id
+    if (commit_id_out) {
+        *commit_id_out = commit_id;
+    }
+
+    return 0;
 }
